@@ -1,0 +1,4 @@
+# This directory may contain the extension, updater and code-signing private keys.
+# Never commit those files. Store production copies in a corporate secret vault.
+*
+!.gitignore

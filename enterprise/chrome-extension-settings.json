@@ -1,0 +1,8 @@
+{
+  "plhihfdabbmbaagoibbofaljnopekchb": {
+    "installation_mode": "force_installed",
+    "update_url": "https://wallet.example.corp/extensions/updates.xml",
+    "override_update_url": true,
+    "toolbar_pin": "force_pinned"
+  }
+}

@@ -1,0 +1,33 @@
+{
+    "manifest_version": 3,
+    "name": "Wallet Segura Extension",
+    "version": "2.1.0",
+    "minimum_chrome_version": "120",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkNQt1vQRtDmGoCrNWo01OCTBBWk+EzlD9PsYn4TU18NVoh48ZqKpmwc/brpUxtzRIDRz81ID+EoFiw0BH1RWICmJHnSEFXPvgMsvnHFto2najGUWUf3LJ9mhQPnZJ7h3Kd+/VG0xgi2ALsvw0mX//X0nlTEuRqSL3LzAr/BAUXlZE22E+4wc1hbQjxPSRqTvGomDMZD6BIaWzmDBQ0WzUjaX+WsjDkG/n7ASC4UuiysQrvSXx4RNg9oCJOdbqjZGH/y4P74YOoO6hUg2QsQJCCKIetdXb5YA9av+t+SRPMNAt0FZ3LsZJmzkSZoCgXa8xr1/+b/O95G5zvs7fI5SlQIDAQAB",
+    "description": "Solicita una credencial para la pestaña activa después de una acción explícita.",
+    "permissions": [
+        "activeTab",
+        "scripting",
+        "storage"
+    ],
+    "host_permissions": [
+        "http://127.0.0.1:18945/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "icons": {
+        "16": "icons/icon-16.png",
+        "32": "icons/icon-32.png",
+        "48": "icons/icon-48.png",
+        "128": "icons/icon-128.png"
+    },
+    "action": {
+        "default_icon": {
+            "16": "icons/icon-16.png",
+            "32": "icons/icon-32.png"
+        },
+        "default_title": "Wallet Segura",
+        "default_popup": "popup.html"
+    }
+}

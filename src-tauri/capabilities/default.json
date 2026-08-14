@@ -1,0 +1,30 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "biometry:allow-authenticate",
+    "biometry:allow-status",
+    {
+      "identifier": "biometry:allow-has-data",
+      "allow": [{ "domain": "com.wallet.segura", "name": "vault-master-key" }]
+    },
+    {
+      "identifier": "biometry:allow-get-data",
+      "allow": [{ "domain": "com.wallet.segura", "name": "vault-master-key" }]
+    },
+    {
+      "identifier": "biometry:allow-set-data",
+      "allow": [{ "domain": "com.wallet.segura", "name": "vault-master-key" }]
+    },
+    {
+      "identifier": "biometry:allow-remove-data",
+      "allow": [{ "domain": "com.wallet.segura", "name": "vault-master-key" }]
+    }
+  ]
+}
