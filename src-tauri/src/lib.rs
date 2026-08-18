@@ -15,6 +15,7 @@ use std::{
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WindowEvent};
+use tauri_plugin_updater::UpdaterExt;
 use zeroize::Zeroizing;
 
 const VAULT_CLIENT: &[u8] = b"wallet";
@@ -155,6 +156,118 @@ async fn save_vault_sites(
 }
 
 #[tauri::command]
+async fn export_vault(state: State<'_, VaultState>, destination: String) -> Result<(), String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let destination = PathBuf::from(destination);
+        let guard = state
+            .open
+            .lock()
+            .map_err(|_| "El vault no está disponible".to_string())?;
+        let vault = guard
+            .as_ref()
+            .ok_or_else(|| "El vault está bloqueado".to_string())?;
+
+        if !vault.snapshot_path.exists() {
+            return Err("El vault todavía no se ha guardado".to_string());
+        }
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("No se pudo preparar la carpeta de destino: {error}"))?;
+        }
+        fs::copy(vault.snapshot_path.as_path(), &destination)
+            .map_err(|error| format!("No se pudo exportar el respaldo cifrado: {error}"))?;
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("La tarea de exportación falló: {error}"))?
+}
+
+#[tauri::command]
+async fn import_vault(
+    state: State<'_, VaultState>,
+    source: String,
+    password: String,
+) -> Result<Vec<StoredSite>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = PathBuf::from(source);
+        let metadata = fs::metadata(&source)
+            .map_err(|error| format!("No se pudo abrir el respaldo: {error}"))?;
+        if !metadata.is_file() || metadata.len() == 0 {
+            return Err("El respaldo seleccionado está vacío o no es un archivo".to_string());
+        }
+        if metadata.len() > 100 * 1024 * 1024 {
+            return Err("El respaldo supera el límite de 100 MB".to_string());
+        }
+
+        let source_snapshot = SnapshotPath::from_path(&source);
+        let key_provider = KeyProvider::try_from(Zeroizing::new(derive_vault_key(&password)))
+            .map_err(|error| format!("No se pudo preparar la clave: {error}"))?;
+        let stronghold = Stronghold::default();
+        stronghold
+            .load_snapshot(&key_provider, &source_snapshot)
+            .map_err(|_| "Contraseña incorrecta o respaldo cifrado dañado".to_string())?;
+        let client = stronghold
+            .load_client(VAULT_CLIENT.to_vec())
+            .map_err(|_| "El archivo no es un respaldo válido de Wallet Segura".to_string())?;
+        let data = client
+            .store()
+            .get(VAULT_RECORD)
+            .map_err(|_| "No se pudieron leer las credenciales del respaldo".to_string())?
+            .ok_or_else(|| "El respaldo no contiene credenciales".to_string())?;
+        let sites: Vec<StoredSite> = serde_json::from_slice(&data)
+            .map_err(|_| "El contenido del respaldo no es válido".to_string())?;
+
+        if let Some(parent) = state.path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("No se pudo preparar la carpeta del vault: {error}"))?;
+        }
+
+        let same_file = source
+            .canonicalize()
+            .ok()
+            .zip(state.path.canonicalize().ok())
+            .is_some_and(|(left, right)| left == right);
+        if !same_file {
+            let temporary = state.path.with_extension("hold.importing");
+            if temporary.exists() {
+                fs::remove_file(&temporary).map_err(|error| {
+                    format!("No se pudo limpiar una importación anterior: {error}")
+                })?;
+            }
+            fs::copy(&source, &temporary)
+                .map_err(|error| format!("No se pudo preparar el respaldo importado: {error}"))?;
+            backup_snapshot(&state.path)?;
+            if state.path.exists() {
+                fs::remove_file(&state.path)
+                    .map_err(|error| format!("No se pudo reemplazar el vault actual: {error}"))?;
+            }
+            if let Err(error) = fs::rename(&temporary, &state.path) {
+                let previous = PathBuf::from(format!("{}.bak.1", state.path.display()));
+                if previous.exists() {
+                    let _ = fs::copy(previous, &state.path);
+                }
+                return Err(format!("No se pudo activar el respaldo importado: {error}"));
+            }
+        }
+
+        let mut open = state
+            .open
+            .lock()
+            .map_err(|_| "El vault no está disponible".to_string())?;
+        *open = Some(OpenVault {
+            stronghold,
+            snapshot_path: SnapshotPath::from_path(&state.path),
+            key_provider,
+        });
+        Ok(sites)
+    })
+    .await
+    .map_err(|error| format!("La tarea de importación falló: {error}"))?
+}
+
+#[tauri::command]
 async fn lock_vault(state: State<'_, VaultState>) -> Result<(), String> {
     {
         let mut guard = state
@@ -211,6 +324,47 @@ struct CredentialRequest {
 struct Credential {
     username: String,
     password: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AvailableUpdate {
+    version: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+async fn check_for_update(app: tauri::AppHandle) -> Result<Option<AvailableUpdate>, String> {
+    let updater = app
+        .updater()
+        .map_err(|error| format!("No se pudo iniciar el actualizador: {error}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| format!("No se pudo buscar una actualización: {error}"))?;
+    Ok(update.map(|release| AvailableUpdate {
+        version: release.version,
+        notes: release.body,
+    }))
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let updater = app
+        .updater()
+        .map_err(|error| format!("No se pudo iniciar el actualizador: {error}"))?;
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|error| format!("No se pudo descargar la actualización: {error}"))?
+    else {
+        return Ok(());
+    };
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|error| format!("No se pudo instalar la actualización: {error}"))?;
+    app.restart();
 }
 
 enum BridgeReply {
@@ -433,14 +587,20 @@ pub fn run() {
         // Stronghold requires exactly 32 bytes. Argon2id turns the variable-length
         // master password into that fixed-size encryption key.
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             greet,
             unlock_vault,
             save_vault_sites,
+            export_vault,
+            import_vault,
             lock_vault,
             get_pairing_code,
             regenerate_pairing_code,
-            respond_credential_request
+            respond_credential_request,
+            check_for_update,
+            install_update
         ])
         .setup(|app| {
             let vault_path = app.path().app_data_dir()?.join("wallet.hold");

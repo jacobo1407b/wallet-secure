@@ -6,17 +6,23 @@ import type { Account, Site } from "../lib/vault";
 interface Props {
   site: Site;
   onAddAccount: () => void;
+  onEditSite: () => void;
+  onDeleteSite: () => void;
   onEditAccount: (account: Account) => void;
   onDeleteAccount: (account: Account) => void;
 }
 
-export default function SiteItem({ site, onAddAccount, onEditAccount, onDeleteAccount }: Props) {
+export default function SiteItem({ site, onAddAccount, onEditSite, onDeleteSite, onEditAccount, onDeleteAccount }: Props) {
   const [expanded, setExpanded] = useState(false);
   return <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800">
-    <button onClick={() => setExpanded(value => !value)} className="flex w-full items-center justify-between p-4 text-left">
-      <div className="flex items-center gap-4"><div className="rounded-xl bg-gray-100 p-3 dark:bg-gray-700"><Globe className="h-6 w-6 text-cyan-500" /></div><div><h3 className="text-lg font-semibold">{site.name}</h3><p className="text-sm text-gray-500">{site.url}</p></div></div>
-      <div className="flex items-center gap-3"><span className="rounded-full bg-gray-100 px-3 py-1 text-xs dark:bg-gray-700">{site.accounts.length} {site.accounts.length === 1 ? "cuenta" : "cuentas"}</span>{expanded ? <ChevronUp /> : <ChevronDown />}</div>
-    </button>
+    <div className="flex items-center gap-2 p-4">
+      <button onClick={() => setExpanded(value => !value)} className="flex min-w-0 flex-1 items-center justify-between text-left">
+        <div className="flex min-w-0 items-center gap-4"><div className="rounded-xl bg-gray-100 p-3 dark:bg-gray-700"><Globe className="h-6 w-6 text-cyan-500" /></div><div className="min-w-0"><h3 className="truncate text-lg font-semibold">{site.name}</h3><p className="truncate text-sm text-gray-500">{site.url}</p></div></div>
+        <div className="ml-3 flex items-center gap-3"><span className="rounded-full bg-gray-100 px-3 py-1 text-xs dark:bg-gray-700">{site.accounts.length} {site.accounts.length === 1 ? "cuenta" : "cuentas"}</span>{expanded ? <ChevronUp /> : <ChevronDown />}</div>
+      </button>
+      <button onClick={onEditSite} className="rounded-lg p-2 text-gray-400 hover:bg-blue-50 hover:text-blue-500 dark:hover:bg-gray-700" title="Editar sitio"><Pencil className="h-5 w-5" /></button>
+      <button onClick={onDeleteSite} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40" title="Eliminar sitio y sus cuentas"><Trash2 className="h-5 w-5" /></button>
+    </div>
     {expanded && <div className="space-y-3 border-t border-gray-100 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/50">
       {site.accounts.map(account => <AccountItem key={account.id} account={account} siteName={site.name} onEdit={() => onEditAccount(account)} onDelete={() => onDeleteAccount(account)} />)}
       <button onClick={onAddAccount} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-cyan-500 p-3 text-sm font-medium text-cyan-600 hover:bg-cyan-50 dark:text-cyan-400 dark:hover:bg-cyan-950/30"><Plus className="h-4 w-4" />Añadir otra cuenta</button>

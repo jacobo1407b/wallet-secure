@@ -17,10 +17,10 @@ function withTimeout<T>(operation: Promise<T>, milliseconds: number, message: st
   });
 }
 
-async function enrollWindowsHello(password: string) {
+async function syncWindowsHello(password: string) {
   try {
     const status = await checkStatus();
-    if (status.isAvailable && !(await hasData(BIOMETRY_RECORD))) {
+    if (status.isAvailable) {
       await setData({ ...BIOMETRY_RECORD, data: password });
     }
   } catch (error) {
@@ -30,15 +30,19 @@ async function enrollWindowsHello(password: string) {
   }
 }
 
-export async function unlockWithPassword(password: string): Promise<Site[]> {
+async function unlockVault(password: string, syncBiometrics: boolean): Promise<Site[]> {
   if (!password) throw new Error("Introduce tu contraseña maestra.");
   const sites = await withTimeout(
     invoke<Site[]>("unlock_vault", { password }),
     UNLOCK_TIMEOUT_MS,
     "El desbloqueo excedió 60 segundos. Comprueba la contraseña o reinicia la aplicación.",
   );
-  await enrollWindowsHello(password);
+  if (syncBiometrics) await syncWindowsHello(password);
   return sites;
+}
+
+export async function unlockWithPassword(password: string): Promise<Site[]> {
+  return unlockVault(password, true);
 }
 
 export async function createVault(password: string): Promise<Site[]> {
@@ -59,11 +63,34 @@ export async function unlockWithBiometrics(): Promise<Site[]> {
     reason: "Desbloquear tu vault de contraseñas",
     cancelTitle: "Cancelar",
   });
-  return unlockWithPassword(password);
+  try {
+    return await unlockVault(password, false);
+  } catch (error) {
+    console.warn("The password stored in Windows Hello could not unlock the vault", error);
+    throw new Error(
+      "La contraseña guardada en Windows Hello ya no coincide. Desbloquea una vez con tu contraseña maestra para actualizarla.",
+    );
+  }
 }
 
 export async function saveSites(sites: Site[]) {
   await invoke("save_vault_sites", { sites });
+}
+
+export async function exportVault(destination: string) {
+  await invoke("export_vault", { destination });
+}
+
+export async function importVault(source: string, password: string): Promise<Site[]> {
+  if (!password) throw new Error("Introduce la contraseña maestra del respaldo.");
+  const sites = await withTimeout(
+    invoke<Site[]>("import_vault", { source, password }),
+    UNLOCK_TIMEOUT_MS,
+    "La importación excedió 60 segundos. Comprueba la contraseña e inténtalo nuevamente.",
+  );
+  await syncWindowsHello(password);
+  localStorage.setItem("wallet-vault-created", "true");
+  return sites;
 }
 
 export async function lockVault() {

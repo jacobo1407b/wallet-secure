@@ -1,6 +1,6 @@
 [package]
 name = "wallet-segura"
-version = "1.0.2"
+version = "1.0.5"
 description = "Gestor empresarial local y cifrado de credenciales"
 authors = ["Wallet Segura"]
 edition = "2021"
@@ -28,6 +28,8 @@ rand = "0.8"
 iota_stronghold = "2.1"
 zeroize = "1"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

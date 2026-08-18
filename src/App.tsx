@@ -7,6 +7,7 @@ import { requestBiometric } from "./lib/biometric";
 import { lockVault, type Site } from "./lib/vault";
 
 interface CredentialRequest { requestId: string; domain: string; }
+interface AvailableUpdate { version: string; notes?: string; }
 
 function hostname(value: string) {
   try {
@@ -20,6 +21,9 @@ export default function App() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [pendingRequest, setPendingRequest] = useState<CredentialRequest | null>(null);
   const [credentialRequest, setCredentialRequest] = useState<{ request: CredentialRequest; site: Site } | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   const pendingRef = useRef<CredentialRequest | null>(null);
   const credentialRef = useRef<{ request: CredentialRequest; site: Site } | null>(null);
 
@@ -50,6 +54,27 @@ export default function App() {
     });
     return () => { disposed = true; unlisten?.(); };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      invoke<AvailableUpdate | null>("check_for_update")
+        .then(update => { if (update) setAvailableUpdate(update); })
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const applyUpdate = async () => {
+    setInstallingUpdate(true); setUpdateError("");
+    try {
+      setSites(null);
+      await lockVault();
+      await invoke("install_update");
+    } catch (caught) {
+      setUpdateError(caught instanceof Error ? caught.message : String(caught));
+      setInstallingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     let disposed = false;
@@ -115,6 +140,17 @@ export default function App() {
             <span className="text-xs text-gray-500">Autorizar con Windows Hello</span>
           </button>)}</div>
         <button onClick={() => void answerCredentialRequest()} className="mt-4 w-full rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700">Cancelar</button>
+      </div>
+    </div>}
+
+    {availableUpdate && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-gray-900 shadow-2xl dark:bg-gray-800 dark:text-white">
+        <h2 className="text-xl font-bold">Actualización disponible</h2>
+        <p className="mt-2 text-sm text-gray-500 dark:text-gray-300">Wallet Segura {availableUpdate.version} está lista para instalarse.</p>
+        {availableUpdate.notes && <p className="mt-3 rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-700">{availableUpdate.notes}</p>}
+        {updateError && <p className="mt-3 text-sm text-red-500">{updateError}</p>}
+        <button disabled={installingUpdate} onClick={() => void applyUpdate()} className="mt-5 w-full rounded-lg bg-cyan-600 py-2.5 font-medium text-white hover:bg-cyan-500 disabled:opacity-50">{installingUpdate ? "Instalando actualización…" : "Actualizar ahora"}</button>
+        <button disabled={installingUpdate} onClick={() => setAvailableUpdate(null)} className="mt-2 w-full rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700">Más tarde</button>
       </div>
     </div>}
   </div>;
